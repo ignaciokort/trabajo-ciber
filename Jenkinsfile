@@ -1,7 +1,7 @@
 // Jenkinsfile - Pipeline de "Sistema Alumnos" (SecureDev · Evaluación Parcial 3 · OCY1102)
 //
-// Esta es la versión BASE: construye, prueba y despliega en producción.
-// Los marcadores  >>> [ETIQUETA]  indican dónde agregar las etapas de seguridad.
+// Construye, prueba, despliega en staging, escanea con OWASP ZAP y despliega en producción.
+// Los marcadores  >>> [ETIQUETA]  indican dónde agregar las etapas de seguridad restantes.
 pipeline {
     agent any
 
@@ -51,7 +51,6 @@ pipeline {
 
         // >>> [SEGURIDAD]: aquí van las etapas "Security Review (SAST)" y "Dependency Management"
 
-        // >>> [ZAP]: aquí van las etapas "Deploy Staging" y "DAST - OWASP ZAP"
         stage('Deploy Staging') {
             steps {
                 sh 'bash scripts/deploy.sh staging 5001'
@@ -75,3 +74,23 @@ pipeline {
                 }
             }
         }
+
+        stage('Deploy Producción') {
+            // >>> [GATE]: aquí va la condición "when" que protege producción
+            steps {
+                sh 'bash scripts/deploy.sh produccion 5000'
+                script { env.PRODUCCION = env.APP_VERSION }
+            }
+        }
+    }
+
+    post {
+        always {
+            // Registro de trazabilidad: build <-> versión <-> commit <-> pruebas <-> hallazgos <-> despliegue
+            withEnv(["RESULTADO=${currentBuild.currentResult}"]) {
+                sh 'python3 scripts/trazabilidad.py'
+            }
+            archiveArtifacts artifacts: 'reports/**', allowEmptyArchive: true
+        }
+    }
+}
