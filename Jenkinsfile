@@ -52,23 +52,26 @@ pipeline {
         // >>> [SEGURIDAD]: aquí van las etapas "Security Review (SAST)" y "Dependency Management"
 
         // >>> [ZAP]: aquí van las etapas "Deploy Staging" y "DAST - OWASP ZAP"
-
-        stage('Deploy Producción') {
-            // >>> [GATE]: aquí va la condición "when" que protege producción
+        stage('Deploy Staging') {
             steps {
-                sh 'bash scripts/deploy.sh produccion 5000'
-                script { env.PRODUCCION = env.APP_VERSION }
+                sh 'bash scripts/deploy.sh staging 5001'
             }
         }
-    }
 
-    post {
-        always {
-            // Registro de trazabilidad: build <-> versión <-> commit <-> pruebas <-> hallazgos <-> despliegue
-            withEnv(["RESULTADO=${currentBuild.currentResult}"]) {
-                sh 'python3 scripts/trazabilidad.py'
+        stage('DAST - OWASP ZAP') {
+            steps {
+                script {
+                    def codigo = sh(returnStatus: true, script: 'python3 scripts/zap_scan.py http://jenkins:5001')
+                    if (codigo == 2) {
+                        unstable('ZAP encontró alertas de riesgo High o Medium')
+                    } else if (codigo != 0) {
+                        error("El escaneo de ZAP falló (código ${codigo})")
+                    }
+                }
             }
-            archiveArtifacts artifacts: 'reports/**', allowEmptyArchive: true
+            post {
+                always {
+                    archiveArtifacts artifacts: 'reports/zap-*', allowEmptyArchive: true
+                }
+            }
         }
-    }
-}
